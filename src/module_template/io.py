@@ -10,11 +10,15 @@ live in one place.
 Notes
 -----
 All writers serialise to NetCDF4. The climate-step writer additionally
-validates the structure of the dataset and applies per-variable compression;
-the GMSL and RSL writers pass the dataset through unmodified.
+validates the structure of the dataset and applies per-variable compression.
+The GMSL writer checks the dataset against the FACTS GMSL format (see
+facts_gmsl.py) and writes float64 with compression; the RSL writer passes the
+dataset through unmodified.
 """
 import xarray as xr
 from typing import Literal
+
+from module_template.facts_gmsl import write_gmsl
 
 ## The following functions handle IO for projections generated at different steps of a FACTS experiment
 
@@ -106,7 +110,8 @@ def write_gmsl_projections(projections: xr.Dataset, output_file: str):
     Parameters
     ----------
     projections : xarray.Dataset
-        Dataset holding the GMSL projections to serialise.
+        Dataset holding the GMSL projections to serialise. Build it with
+        `facts_gmsl.make_gmsl_ds`.
     output_file : str
         Path of the NetCDF file to write. An existing file is overwritten.
  
@@ -118,12 +123,17 @@ def write_gmsl_projections(projections: xr.Dataset, output_file: str):
     --------
     read_gmsl_projections : Read GMSL projections back into memory.
  
+    Raises
+    ------
+    facts_gmsl.GMSLFormatError
+        If the dataset doesn't follow the FACTS GMSL format. Nothing is written.
+
     Notes
     -----
-    The dataset is written as-is: no validation is performed and no encoding
-    or compression is applied.
+    Delegates to `facts_gmsl.write_gmsl`, which checks the dataset and writes
+    `sea_level_change` as float64 with compression.
     """
-    projections.to_netcdf(output_file)
+    write_gmsl(projections, output_file)
 
 def read_gmsl_projections(path: str)-> xr.Dataset:
     """

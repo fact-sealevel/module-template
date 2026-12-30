@@ -29,7 +29,9 @@ The [FACTS module registry](https://github.com/fact-sealevel/facts-module-regist
 
 ### 6. The module accepts standard forcing inputs and produces standard outputs
 
-Check back for more information on this soon. 
+Output formats are described on the [FACTS Output Types](https://fact-sealevel.github.io/module_contributor_docs/facts_projection_objects/) page.
+
+**GMSL projections.** If your module writes global mean sea-level projections, copy [`src/module_template/facts_gmsl.py`](src/module_template/facts_gmsl.py) into your module unchanged, and copy [`tests/test_facts_gmsl.py`](tests/test_facts_gmsl.py), changing only its import line to your package's name. Build each output with `make_gmsl_ds` and write it with `write_gmsl` (or `io.write_gmsl_projections`). Then replace the skipped `test_your_module_output` with a test that runs your module and calls `validate_gmsl` on each GMSL file it writes. To pick up a later version of the format, copy both files again; don't edit `facts_gmsl.py`.
 
 ## Contents
 This section describes each of the other files you'll see in this repository. 
