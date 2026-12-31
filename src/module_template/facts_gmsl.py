@@ -3,9 +3,14 @@ Build, check and write FACTS global mean sea-level (GMSL) projections.
 
 This file is the executable version of the GMSL format described at
 https://fact-sealevel.github.io/module_contributor_docs/facts_projection_objects/
-It is maintained in fact-sealevel/module-template. Copy it into your module
-unchanged, and update it by copying it again; don't edit your copy. If it
-disagrees with the docs page, please open an issue in module-template.
+
+This file is maintained in fact-sealevel/module-template. To use it, copy it
+into your module's package (for example src/my_module/facts_gmsl.py) and import
+its functions from your own code. Avoid editing the functions in this script.
+They are meant to be generic, anything specific to your module is passed as an argument.
+When module-template publishes a new version, replace your file with the new one.
+If you need a change, or the file disagrees with the docs page,
+please open an issue in module-template.
 
 Use `make_gmsl_ds` to build a dataset and `write_gmsl` to write it.
 `validate_gmsl` checks any dataset against the format, and is what your
@@ -23,7 +28,9 @@ import xarray as xr
 # the LAYOUT_VERSION_ATTR global attribute. The major number changes when the
 # layout changes in a way readers must handle (names, dimensions, dtype); the
 # minor number changes for additions that don't break readers, such as a new
-# budget term. Readers accept any file with a major version they know.
+# budget term. Code that reads files from other modules should accept any file
+# with a major version it knows, and shouldn't call validate_gmsl on them: an
+# older copy of this file rejects budget terms added in a later minor version.
 GMSL_LAYOUT_VERSION = "1.0"
 LAYOUT_VERSION_ATTR = "facts_gmsl_layout_version"
 
@@ -31,7 +38,6 @@ GMSL_VARIABLE = "sea_level_change"
 GMSL_DIMS = ("sample", "year", "budget_term", "source_region")
 GMSL_DTYPE = np.dtype("float64")
 GMSL_UNITS = "mm"
-CF_CONVENTIONS = "CF-1.11"
 
 # Allowed values of the budget_term coordinate. "sterodynamics" is the sum of
 # "thermalexpansion" and "oceandynamics": a module writes either the sum or one
@@ -47,7 +53,7 @@ BUDGET_TERMS = (
 )
 
 # Global attributes every GMSL file must have.
-REQUIRED_ATTRS = ("scenario", "baseyear", LAYOUT_VERSION_ATTR)
+REQUIRED_ATTRS = ("module", "scenario", "baseyear", LAYOUT_VERSION_ATTR)
 
 
 class GMSLFormatError(ValueError):
@@ -74,7 +80,9 @@ def make_gmsl_ds(
     samples : array-like
         Sea-level change in mm, relative to `baseyear`. Shaped (sample, year)
         when `source_region` is a single string, or (sample, year, region) when
-        it is a list, with regions in the order of the list.
+        it is a list, with regions in the order of the list. If your data is a
+        DataArray, transpose it by dimension name first: swapped axes can't be
+        detected when there are as many samples as years.
     years : array-like of int
         Projection years, in increasing order.
     scenario : str
@@ -89,7 +97,8 @@ def make_gmsl_ds(
         these labels; each must be a key in your module's fingerprint map. Use
         "global" for a contribution that isn't split into regions.
     module_name : str
-        Your module's name, as in its pyproject.toml.
+        Your module's name, as in its pyproject.toml. Stored as the `module`
+        attribute.
     module_version : str, optional
         Your module's version. By default it is read from the installed
         package; if that fails, it is left out of the `source` attribute.
@@ -155,7 +164,11 @@ def make_gmsl_ds(
             )
         },
         coords={
-            "sample": ("sample", np.arange(data.shape[0]), {"long_name": "sample index"}),
+            "sample": (
+                "sample",
+                np.arange(data.shape[0]),
+                {"long_name": "sample index"},
+            ),
             "year": ("year", years, {"long_name": "calendar year"}),
             "budget_term": (
                 "budget_term",
@@ -169,10 +182,10 @@ def make_gmsl_ds(
             ),
         },
         attrs={
-            "Conventions": CF_CONVENTIONS,
             "title": f"Global mean sea-level contribution from {module_name}",
             "source": source,
             "history": f"{created}: created by {module_name}",
+            "module": module_name,
             "scenario": scenario,
             "baseyear": baseyear,
             LAYOUT_VERSION_ATTR: GMSL_LAYOUT_VERSION,
@@ -214,9 +227,18 @@ def gmsl_problems(ds: xr.Dataset) -> list[str]:
         problems.append(f"'{GMSL_VARIABLE}' is {slc.dtype}; expected {GMSL_DTYPE}")
     units = slc.attrs.get("units")
     if units != GMSL_UNITS:
-        problems.append(f"'{GMSL_VARIABLE}' has units {units!r}; expected {GMSL_UNITS!r}")
+        problems.append(
+            f"'{GMSL_VARIABLE}' has units {units!r}; expected {GMSL_UNITS!r}"
+        )
     if np.issubdtype(slc.dtype, np.number) and not np.isfinite(slc.values).all():
         problems.append(f"'{GMSL_VARIABLE}' has NaN or infinite values")
+
+    missing = [d for d in GMSL_DIMS if d not in ds.coords]
+    if missing:
+        problems.append(f"no coordinate values for dimension(s) {missing}")
+        # The checks below need the coordinates; without them xarray returns
+        # 0, 1, 2, ... for each dimension.
+        return problems + _attr_problems(ds)
 
     budget_terms = [str(v) for v in ds["budget_term"].values.tolist()]
     if len(budget_terms) != 1:
@@ -226,7 +248,9 @@ def gmsl_problems(ds: xr.Dataset) -> list[str]:
         )
     unknown = [t for t in budget_terms if t not in BUDGET_TERMS]
     if unknown:
-        problems.append(f"unknown budget_term {unknown}; expected one of {BUDGET_TERMS}")
+        problems.append(
+            f"unknown budget_term {unknown}; expected one of {BUDGET_TERMS}"
+        )
 
     regions = ds["source_region"].values.tolist()
     if not regions:
@@ -257,7 +281,9 @@ def gmsl_problems(ds: xr.Dataset) -> list[str]:
 def validate_gmsl(ds: xr.Dataset) -> None:
     """
     Raise GMSLFormatError, listing every problem, if `ds` doesn't follow the
-    GMSL format. Call it in your module's tests on each GMSL output.
+    GMSL format. Call it in your module's tests on each GMSL output. It is meant
+    for your own output, not for files read from other modules, which may use a
+    later minor version of the format.
     """
     problems = gmsl_problems(ds)
     if problems:
@@ -285,11 +311,16 @@ def write_gmsl(ds: xr.Dataset, path: str | Path) -> None:
 
 
 def _attr_problems(ds: xr.Dataset) -> list[str]:
-    problems = [f"missing global attribute '{a}'" for a in REQUIRED_ATTRS if a not in ds.attrs]
-    if "scenario" in ds.attrs and not (
-        isinstance(ds.attrs["scenario"], str) and ds.attrs["scenario"]
-    ):
-        problems.append(f"'scenario' must be a non-empty string; got {ds.attrs['scenario']!r}")
+    problems = [
+        f"missing global attribute '{a}'" for a in REQUIRED_ATTRS if a not in ds.attrs
+    ]
+    for name in ("module", "scenario"):
+        if name in ds.attrs and not (
+            isinstance(ds.attrs[name], str) and ds.attrs[name]
+        ):
+            problems.append(
+                f"'{name}' must be a non-empty string; got {ds.attrs[name]!r}"
+            )
     if "baseyear" in ds.attrs and not _is_integer(ds.attrs["baseyear"]):
         problems.append(f"'baseyear' must be an integer; got {ds.attrs['baseyear']!r}")
     if LAYOUT_VERSION_ATTR in ds.attrs:
@@ -304,7 +335,9 @@ def _attr_problems(ds: xr.Dataset) -> list[str]:
 
 def _is_integer(value) -> bool:
     # NetCDF returns integer attributes as numpy scalars; a bool is not a year.
-    return isinstance(value, (int, np.integer)) and not isinstance(value, (bool, np.bool_))
+    return isinstance(value, (int, np.integer)) and not isinstance(
+        value, (bool, np.bool_)
+    )
 
 
 def _major(layout_version: str) -> str:
@@ -313,4 +346,8 @@ def _major(layout_version: str) -> str:
 
 def _preview(values: np.ndarray) -> str:
     values = values.tolist()
-    return str(values) if len(values) <= 6 else f"[{values[0]}, {values[1]}, ..., {values[-1]}]"
+    return (
+        str(values)
+        if len(values) <= 6
+        else f"[{values[0]}, {values[1]}, ..., {values[-1]}]"
+    )
