@@ -189,13 +189,12 @@ def read_gmsl_projections(path: str | Path) -> xr.Dataset:
     output, call `facts_gmsl.validate_gmsl` on the result.
 
     The dataset is opened lazily, so variable values are read from disk only
-    when they are accessed. The file stays open until the dataset is closed, and
-    can't be overwritten until then, so open it in a `with` block.
+    when they are accessed. The file stays open until the dataset is closed: to
+    overwrite the same file, call `ds.close()` first.
 
     Examples
     --------
-    >>> with read_gmsl_projections("gmsl.nc") as ds:  # doctest: +SKIP
-    ...     ds.load()
+    >>> ds = read_gmsl_projections("gmsl.nc")  # doctest: +SKIP
     """
     return xr.open_dataset(path)
 
