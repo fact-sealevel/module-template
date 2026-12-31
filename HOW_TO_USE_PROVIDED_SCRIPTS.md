@@ -9,6 +9,7 @@ This template comes with a few Python scripts so that every FACTS2 module reads 
 | [`io.py`](src/module_template/io.py) | Reads and writes files | **Yes.** Add functions for your module's own data |
 | [`facts_gmsl.py`](src/module_template/facts_gmsl.py) | Defines the FACTS format for global mean sea-level (GMSL) projections: builds and checks datasets | **No.** Replace it when a new version is released |
 | [`core.py`](src/module_template/core.py) | Empty starting point for your module's science: data preparation, calculations and sampling | **Yes** |
+| [`service.py`](src/module_template/service.py) | Empty starting point for the steps that connect everything: read inputs, run your model, write outputs | **Yes** |
 | [`cli.py`](src/module_template/cli.py) | Empty starting point for your command line interface | **Yes.** Define a `main` function here; `pyproject.toml` runs it |
 
 `facts_gmsl.py` is the same in every module, which is what lets FACTS combine their results. Anything specific to your module, such as its name or regions, is passed in as an argument. If the format doesn't fit your module, please [open an issue](https://github.com/fact-sealevel/module-template/issues) instead of changing your copy.
@@ -23,26 +24,32 @@ This template comes with a few Python scripts so that every FACTS2 module reads 
 
 Your model produces an array that represents a distribution of projected sea-level change, `make_gmsl_ds` puts the projections into an `xr.Dataset` that follows the FACTS format, and `io.py` writes the file.
 
+This code belongs in `service.py`. Your model itself goes in `core.py`, and `main` in `cli.py` reads the command line options and calls `run_projections`.
+
 ```python
-from my_module import io
-from my_module.facts_gmsl import make_gmsl_ds
+# service.py
+from . import io
+from .core import run_my_model  # your code
+from .facts_gmsl import make_gmsl_ds
 
-with io.read_climate("climate.nc") as climate:
-    result = run_my_model(climate)  # your code: a DataArray of sea-level change in mm
 
-# Put the dimensions in the order make_gmsl_ds expects: sample, then year
-result = result.transpose("samples", "years")
+def run_projections(climate_file, scenario, output_gslr_file):
+    climate = io.read_climate(climate_file)
+    result = run_my_model(climate)  # a DataArray of sea-level change in mm
 
-ds = make_gmsl_ds(
-    result.values,
-    result["years"].values,
-    scenario="ssp585",
-    baseyear=2005,
-    budget_term="icesheets",
-    source_region="wais",
-    module_name="my-module",
-)
-io.write_gmsl_projections(ds, "gmsl.nc")
+    # Put the dimensions in the order make_gmsl_ds expects: sample, then year
+    result = result.transpose("samples", "years")
+
+    ds = make_gmsl_ds(
+        result.values,
+        result["years"].values,
+        scenario=scenario,
+        baseyear=2005,
+        budget_term="icesheets",
+        source_region="wais",
+        module_name="my-module",
+    )
+    io.write_gmsl_projections(ds, output_gslr_file)
 ```
 
 Things to know:
@@ -61,11 +68,11 @@ Things to know:
 In `tests/test_facts_gmsl.py`, replace the skipped `test_your_module_output` with a test that runs your module and checks each GMSL file it writes:
 
 ```python
-with io.read_gmsl_projections(path) as ds:
-    validate_gmsl(ds)
+ds = io.read_gmsl_projections(path)
+validate_gmsl(ds)
 ```
 
-Reading a file doesn't check it, so the `validate_gmsl` call matters. Use `with` so that the file is closed afterwards. Only use `validate_gmsl` on your own module's output: files from other modules may use a newer version of the format.
+Reading a file doesn't check it, so the `validate_gmsl` call matters. Only use `validate_gmsl` on your own module's output: files from other modules may use a newer version of the format.
 
 A complete test that runs a module with a Click CLI:
 
@@ -89,8 +96,8 @@ def test_your_module_output(tmp_path):
         catch_exceptions=False,
     )
     assert result.exit_code == 0, result.output
-    with io.read_gmsl_projections(out) as ds:
-        validate_gmsl(ds)
+    ds = io.read_gmsl_projections(out)
+    validate_gmsl(ds)
 ```
 
 Add the imports your test needs at the top of the file, next to the `facts_gmsl` import. If your module doesn't use the template's `io.py`, open the file with `xr.open_dataset(out)` instead.
@@ -118,9 +125,8 @@ def test_results_match_snapshot(tmp_path):
     new_path = tmp_path / "gslr.nc"
     # Run your module here, writing to new_path, as in test_your_module_output
 
-    with xr.open_dataset(SNAPSHOT) as old_ds, xr.open_dataset(new_path) as new_ds:
-        old = old_ds["sea_level_change"].load()
-        new = new_ds["sea_level_change"].load()
+    old = xr.open_dataset(SNAPSHOT)["sea_level_change"]
+    new = xr.open_dataset(new_path)["sea_level_change"]
 
     # This snapshot uses the legacy layout (samples, years, locations)
     old = old.squeeze("locations").transpose("samples", "years")
