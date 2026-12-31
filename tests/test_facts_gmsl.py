@@ -269,10 +269,10 @@ def test_round_trip(tmp_path):
     path = tmp_path / "gmsl.nc"
     ds = build(source_region=["wais", "eais"], samples=np.ones((NSAMPS, YEARS.size, 2)))
     write_gmsl(ds, path)
-    with xr.open_dataset(path) as reread:
-        validate_gmsl(reread)
-        xr.testing.assert_identical(reread.load(), ds)
-        assert reread["sea_level_change"].encoding["zlib"]  # compressed
+    reread = xr.open_dataset(path)
+    validate_gmsl(reread)
+    xr.testing.assert_identical(reread, ds)
+    assert reread["sea_level_change"].encoding["zlib"]  # compressed
 
 
 def test_invalid_dataset_is_not_written(tmp_path):
@@ -293,6 +293,5 @@ def test_your_module_output(tmp_path):
     # its CLI with click's CliRunner), then check every GMSL file it writes:
     #
     #     for path in tmp_path.glob("*gslr*.nc"):
-    #         with xr.open_dataset(path) as ds:
-    #             validate_gmsl(ds)
+    #         validate_gmsl(xr.open_dataset(path))
     ...

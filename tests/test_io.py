@@ -28,9 +28,9 @@ def gmsl_ds():
 def test_gmsl_round_trip(gmsl_ds, tmp_path):
     path = tmp_path / "gmsl.nc"
     io.write_gmsl_projections(gmsl_ds, path)
-    with io.read_gmsl_projections(path) as reread:
-        validate_gmsl(reread)
-        xr.testing.assert_identical(reread.load(), gmsl_ds)
+    reread = io.read_gmsl_projections(path)
+    validate_gmsl(reread)
+    xr.testing.assert_identical(reread, gmsl_ds)
 
 
 def test_invalid_gmsl_is_not_written(gmsl_ds, tmp_path):
