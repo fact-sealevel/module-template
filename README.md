@@ -29,7 +29,11 @@ The [FACTS module registry](https://github.com/fact-sealevel/facts-module-regist
 
 ### 6. The module accepts standard forcing inputs and produces standard outputs
 
-Check back for more information on this soon. 
+Output formats are described on the [FACTS Output Types](https://fact-sealevel.github.io/module_contributor_docs/facts_projection_objects/) page.
+
+**GMSL projections.** If your module writes global mean sea-level projections, build each output with `make_gmsl_ds` from [`facts_gmsl.py`](src/module_template/facts_gmsl.py) and write it with `write_gmsl_projections` from [`io.py`](src/module_template/io.py). Extend `io.py` as you need, but don't edit `facts_gmsl.py`. In [`tests/test_facts_gmsl.py`](tests/test_facts_gmsl.py), change the import line to your package's name and replace the skipped `test_your_module_output` with a test that runs your module and calls `validate_gmsl` on each GMSL file it writes.
+
+See [How to use the provided scripts](HOW_TO_USE_PROVIDED_SCRIPTS.md) for an example, how to add the format to an existing module, and how to update to a later version of it.
 
 ## Contents
 This section describes each of the other files you'll see in this repository. 
@@ -78,4 +82,4 @@ The [uv.lock](uv.lock) is a cross-platform lockfile that contains the exact reso
 
 The [.python-version](.python-version) file specifies the Python version used in the project. Read more [here](https://docs.astral.sh/uv/concepts/python-versions/#python-version-files).
 
-The `uv init` command also created a directory, `./src/`, containing a `__init__.py` file. This will hold the scripts in your package. (To do: add / ref IO fns provided by FACTS). For an example of how to create the rest of the scripts in the module see our [module development tutorial]() (coming soon).
+The `uv init` command also created a directory, `./src/`, containing a `__init__.py` file. This will hold the scripts in your package. The scripts already provided there are described in [How to use the provided scripts](HOW_TO_USE_PROVIDED_SCRIPTS.md). For an example of how to create the rest of the scripts in the module see our [module development tutorial](https://fact-sealevel.github.io/module_contributor_docs/build_facts_module_tutorial/).

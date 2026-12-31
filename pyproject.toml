@@ -3,13 +3,22 @@ name = "module-template"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
+# Add your name and email here
 authors = [
-    { name = "AUTHOR NAME", #Add your name here
-    email = "author@email.com" } #Add your email here
+    { name = "AUTHOR NAME", email = "author@email.com" }
 ]
 requires-python = ">=3.13"
 dependencies = [
     "click>=8.4.2",
+    "netcdf4>=1.7",
+    "numpy>=2.0",
+    "xarray>=2025.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.17.8",
 ]
 
 [project.scripts]
